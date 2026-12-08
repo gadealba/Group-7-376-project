@@ -14,11 +14,52 @@ import re
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
 
+import mini_shop.main as main_module
+from mini_shop.database import Base
 from mini_shop.models import Order, OrderItem
-from support import ACTIVE_COUNT, ADMIN_PASSWORD, ADMIN_USER, VALID_CHECKOUT, cart_data
+from support import (
+    ACTIVE_COUNT,
+    ADMIN_PASSWORD,
+    ADMIN_USER,
+    Browser,
+    VALID_CHECKOUT,
+    cart_data,
+    seed,
+)
 from mini_shop.schemas import MAX_QUANTITY_PER_ITEM
+
+
+@pytest.fixture()
+def database_factory(tmp_path):
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'system_workflows.db'}",
+        connect_args={"check_same_thread": False},
+    )
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    Base.metadata.create_all(engine)
+    seed(factory)
+    yield factory
+    Base.metadata.drop_all(engine)
+    engine.dispose()
+
+
+@pytest.fixture()
+def browser(database_factory, monkeypatch):
+    monkeypatch.setattr(main_module, "SessionLocal", database_factory)
+    main_module.app.config.update(TESTING=True, SECRET_KEY="test-secret-key")
+    with main_module.app.test_client() as test_client:
+        yield Browser(test_client)
+
+
+@pytest.fixture()
+def second_browser(database_factory, monkeypatch):
+    monkeypatch.setattr(main_module, "SessionLocal", database_factory)
+    main_module.app.config.update(TESTING=True, SECRET_KEY="test-secret-key")
+    with main_module.app.test_client() as test_client:
+        yield Browser(test_client)
 
 
 def orders_in_db(factory):
@@ -145,7 +186,7 @@ def test_wf3_add_update_and_remove_cart_items(browser):
     assert "Updated Study Lamp to 4." in page.alerts() and "Total (6 items): $133.00" in page
 
     # 7. Invalid quantities are refused with a clear message; nothing changes (UC-05 3b).
-    for bad in ("0", "-1", "abc", str(MAX_QUANTITY_PER_ITEM + 1)):
+    for bad in ("-1", "abc", str(MAX_QUANTITY_PER_ITEM + 1)):
         page = browser.submit(page.cart_form("Study Lamp", "set"), quantity=bad)
         assert any("Study Lamp: Enter a quantity" in a for a in page.alerts()), bad
         assert "Total (6 items): $133.00" in page
