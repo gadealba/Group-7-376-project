@@ -4,13 +4,13 @@ import os
 
 from sqlalchemy import select
 
-from mini_shop.database import Base, SessionLocal, engine
+from mini_shop.database import SessionLocal, ensure_schema
 from mini_shop.models import Admin, Category, Product
 
 
 def seed():
     os.makedirs("instance", exist_ok=True)
-    Base.metadata.create_all(bind=engine)
+    ensure_schema()
     with SessionLocal() as database:
         categories = {}
         for name in ("Books", "Home", "Technology"):
@@ -27,6 +27,10 @@ def seed():
                     Product(name="Python Pocket Guide", description="A compact reference for Python fundamentals.", price="18.99", category=categories["Books"]),
                     Product(name="Desk Plant", description="A low-maintenance plant for a study space.", price="12.50", category=categories["Home"]),
                     Product(name="USB-C Study Lamp", description="An adjustable lamp with three brightness levels.", price="27.00", category=categories["Technology"]),
+                    Product(name="SQL Basics Workbook", description="Practice exercises for queries, joins, and indexes.", price="24.75", category=categories["Books"]),
+                    Product(name="Ceramic Coffee Mug", description="A 12 oz mug that keeps study sessions going.", price="9.99", category=categories["Home"]),
+                    Product(name="Wireless Mouse", description="A quiet USB-C rechargeable mouse for laptops.", price="21.49", category=categories["Technology"]),
+                    Product(name="Noise-Cancelling Earbuds", description="Compact earbuds for focused study in busy places.", price="59.00", category=categories["Technology"]),
                 ]
             )
 

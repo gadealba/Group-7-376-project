@@ -1,4 +1,19 @@
 body { min-height: 100vh; }
+.skip-link { position: absolute; top: .5rem; left: .5rem; z-index: 1100; background: #fff; padding: .5rem 1rem; border-radius: .25rem; }
 .product-image { height: 12rem; display: grid; place-items: center; font-size: 4rem; background: linear-gradient(135deg, #dbeafe, #ccfbf1); }
 .product-detail-image { min-height: 22rem; display: grid; place-items: center; font-size: 6rem; background: linear-gradient(135deg, #dbeafe, #ccfbf1); }
+.qty-input { width: 4.5rem; text-align: center; }
+.address-block { white-space: pre-line; }
+.catalog-filters .form-label { font-weight: 600; font-size: .875rem; }
+:focus-visible { outline: 3px solid #0d6efd; outline-offset: 2px; }
 
+@media (max-width: 575.98px) {
+  .product-image { height: 9rem; font-size: 3rem; }
+  .product-detail-image { min-height: 14rem; font-size: 4rem; }
+  .display-5 { font-size: 2rem; }
+  .cart-actions .btn { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alert.fade { transition: none; }
+}

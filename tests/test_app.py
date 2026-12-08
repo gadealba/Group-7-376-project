@@ -71,7 +71,8 @@ def test_add_to_cart(client):
         follow_redirects=True,
     )
     assert response.status_code == 200
-    assert "Cart (1)" in response.get_data(as_text=True)
+    # Assignment 4: the nav now shows the count in a badge instead of "Cart (1)".
+    assert 'aria-label="Cart, 1 items"' in response.get_data(as_text=True)
 
 
 def test_admin_page_requires_login(client):
@@ -98,14 +99,20 @@ def test_admin_can_log_in(client):
 def test_checkout_creates_order(client, database_factory):
     csrf = csrf_from(client.get("/"))
     client.post("/cart/items/1", data={"csrf_token": csrf})
-    csrf = csrf_from(client.get("/checkout"))
+    page = client.get("/checkout")
+    csrf = csrf_from(page)
+    checkout_token = re.search(r'name="checkout_token" value="([^"]+)"', page.get_data(as_text=True)).group(1)
     response = client.post(
         "/checkout",
         data={
             "csrf_token": csrf,
             "name": "Student Tester",
             "email": "student@example.edu",
-            "address": "100 College Avenue",
+            "street": "100 College Avenue",
+            "city": "Dearborn",
+            "state": "MI",
+            "zip_code": "48128",
+            "checkout_token": checkout_token,
         },
         follow_redirects=True,
     )

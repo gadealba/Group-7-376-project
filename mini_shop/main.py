@@ -1,9 +1,14 @@
-"""Flask routes for the server-rendered customer and admin pages."""
+"""Flask routes for the server-rendered customer and admin pages.
+
+Assignment 4 (Task 2) - core modifications to the inherited system. Routes are
+kept thin; the rules live in mini_shop/services/ (catalog, cart, checkout) and
+form validation lives in mini_shop/schemas.py.
+"""
 
 import os
 import secrets
 from datetime import timedelta
-from decimal import Decimal
+from urllib.parse import urlparse
 
 from flask import (
     Flask,
@@ -21,8 +26,20 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from .database import SessionLocal
-from .models import Admin, Category, Order, OrderItem, Product
-from .schemas import CheckoutForm, ProductForm
+from .models import Admin, Category, Order, Product
+from .schemas import (
+    MAX_QUANTITY_PER_ITEM,
+    SORT_OPTIONS,
+    US_STATES,
+    AddToCartForm,
+    CheckoutForm,
+    ProductForm,
+    UpdateCartForm,
+    friendly_errors,
+)
+from .services import catalog as catalog_service
+from .services import checkout as checkout_service
+from .services.cart import Cart, CartError
 
 
 app = Flask(
@@ -68,8 +85,9 @@ def shared_page_values():
     return {
         "csrf_token": session.get("csrf_token", ""),
         "messages": messages,
-        "cart_count": sum(session.get("cart", {}).values()),
+        "cart_count": load_cart().item_count,
         "current_admin": session.get("admin_username"),
+        "max_quantity": MAX_QUANTITY_PER_ITEM,
     }
 
 
@@ -94,26 +112,48 @@ def find_or_404(model, item_id):
     return item
 
 
-def cart_rows():
-    saved_cart = session.get("cart", {})
-    product_ids = [int(product_id) for product_id in saved_cart]
-    products = (
-        get_db().scalars(select(Product).where(Product.id.in_(product_ids))).all()
-        if product_ids
-        else []
-    )
-    rows = []
-    for product in products:
-        quantity = int(saved_cart.get(str(product.id), 0))
-        if quantity > 0:
-            rows.append(
-                {
-                    "product": product,
-                    "quantity": quantity,
-                    "line_total": product.price * quantity,
-                }
-            )
-    return rows
+def safe_next_url(default_endpoint="catalog"):
+    """Only follow redirects back to pages on this site."""
+    target = request.form.get("next", "") or ""
+    parsed = urlparse(target)
+    if target.startswith("/") and not target.startswith("//") and not parsed.netloc:
+        return target
+    return url_for(default_endpoint)
+
+
+# ---------------------------------------------------------------------------
+# Cart storage. Guest carts live in the session; see services/cart.py for how
+# registered-customer carts plug in during Assignment 5.
+# ---------------------------------------------------------------------------
+def load_cart() -> Cart:
+    return Cart(session.get("cart", {}))
+
+
+def save_cart(cart: Cart):
+    session["cart"] = cart.data
+
+
+def load_cart_view():
+    """Validate the cart against the database and tell the shopper about removals."""
+    raw = session.get("cart", {})
+    cart = Cart(raw)
+    view = cart.view(get_db())
+    if cart.data != raw:
+        save_cart(cart)  # store the cleaned/validated cart
+    if view.removed:
+        flash(
+            "Removed from your cart because it is no longer available: " + ", ".join(view.removed) + ".",
+            "warning",
+        )
+    return cart, view
+
+
+def parse_quantity(schema, default=None):
+    raw = request.form.get("quantity", default)
+    try:
+        return schema(quantity=raw).quantity, None
+    except ValidationError as error:
+        return None, friendly_errors(error)["quantity"]
 
 
 @app.route("/api/health")
@@ -121,13 +161,21 @@ def health_check():
     return {"status": "ok"}
 
 
+# ---------------------------------------------------------------------------
+# Catalog (BL_01-BL_06)
+# ---------------------------------------------------------------------------
 @app.route("/")
 def catalog():
-    # TODO (Milestone 4): add search, category filtering, sorting, and pagination.
-    products = get_db().scalars(
-        select(Product).where(Product.is_active.is_(True)).order_by(Product.name)
-    ).all()
-    return render_template("catalog.html", products=products)
+    query, notices = catalog_service.parse_query(request.args)
+    result = catalog_service.search_products(get_db(), query, notices)
+    return render_template(
+        "catalog.html",
+        products=result.products,
+        result=result,
+        query=result.query,
+        categories=catalog_service.list_categories(get_db()),
+        sort_options=SORT_OPTIONS,
+    )
 
 
 @app.route("/products/<int:product_id>")
@@ -135,105 +183,195 @@ def product_detail(product_id):
     product = find_or_404(Product, product_id)
     if not product.is_active:
         abort(404)
-    return render_template("product_detail.html", product=product)
+    return render_template(
+        "product_detail.html",
+        product=product,
+        in_cart=load_cart().quantity_of(product.id),
+    )
 
 
+# ---------------------------------------------------------------------------
+# Cart (BL_15-BL_19)
+# ---------------------------------------------------------------------------
 @app.route("/cart/items/<int:product_id>", methods=["POST"])
 def add_to_cart(product_id):
     check_csrf()
-    product = find_or_404(Product, product_id)
-    if not product.is_active:
-        abort(404)
-    cart = session.get("cart", {})
-    key = str(product.id)
-    cart[key] = int(cart.get(key, 0)) + 1
-    session["cart"] = cart
-    flash(f"Added {product.name} to your cart.", "success")
-    return redirect(request.referrer or url_for("catalog"), code=303)
+    next_url = safe_next_url()
+    product = get_db().get(Product, product_id)
+    if product is None or not product.is_active:
+        flash("That product is not available.", "danger")
+        return redirect(next_url, code=303)
+
+    quantity, error = parse_quantity(AddToCartForm, default="1")
+    if error:
+        flash(error, "danger")
+        return redirect(next_url, code=303)
+
+    cart = load_cart()
+    try:
+        cart.add(product, quantity)
+    except CartError as cart_error:
+        flash(str(cart_error), "danger")
+        return redirect(next_url, code=303)
+    save_cart(cart)
+    item_word = "item" if quantity == 1 else "items"
+    flash(f"Added {quantity} {item_word} of {product.name} to your cart.", "success")
+    return redirect(next_url, code=303)
 
 
 @app.route("/cart")
 def view_cart():
-    rows = cart_rows()
-    total = sum((row["line_total"] for row in rows), Decimal("0.00"))
-    return render_template("cart.html", rows=rows, total=total)
+    _, view = load_cart_view()
+    return render_template("cart.html", rows=view.rows, total=view.total, view=view)
+
+
+@app.route("/cart/items/<int:product_id>/update", methods=["POST"])
+def update_cart_item(product_id):
+    check_csrf()
+    cart = load_cart()
+    if not cart.quantity_of(product_id):
+        flash("That item is not in your cart.", "warning")
+        return redirect(url_for("view_cart"), code=303)
+    product = get_db().get(Product, product_id)
+    if product is None:
+        cart.remove(product_id)
+        save_cart(cart)
+        flash("That item is no longer sold and was removed from your cart.", "warning")
+        return redirect(url_for("view_cart"), code=303)
+
+    action = request.form.get("action", "set")
+    current = cart.quantity_of(product_id)
+    if action == "increase":
+        quantity = current + 1
+        if quantity > MAX_QUANTITY_PER_ITEM:
+            flash(f"The limit is {MAX_QUANTITY_PER_ITEM} per item.", "warning")
+            return redirect(url_for("view_cart"), code=303)
+    elif action == "decrease":
+        quantity = current - 1
+    else:
+        quantity, error = parse_quantity(UpdateCartForm)
+        if error:
+            flash(f"{product.name}: {error} Use 0 to remove it.", "danger")
+            return redirect(url_for("view_cart"), code=303)
+
+    try:
+        new_quantity = cart.set_quantity(product, quantity)
+    except CartError as cart_error:
+        save_cart(cart)
+        flash(str(cart_error), "danger")
+        return redirect(url_for("view_cart"), code=303)
+    save_cart(cart)
+    if new_quantity == 0:
+        flash(f"Removed {product.name} from your cart.", "success")
+    else:
+        flash(f"Updated {product.name} to {new_quantity}.", "success")
+    return redirect(url_for("view_cart"), code=303)
 
 
 @app.route("/cart/items/<int:product_id>/remove", methods=["POST"])
 def remove_from_cart(product_id):
     check_csrf()
-    cart = session.get("cart", {})
-    cart.pop(str(product_id), None)
-    session["cart"] = cart
-    flash("Item removed from the cart.", "success")
+    cart = load_cart()
+    product = get_db().get(Product, product_id)
+    if cart.remove(product_id):
+        save_cart(cart)
+        name = product.name if product else "The item"
+        flash(f"Removed {name} from your cart.", "success")
+    else:
+        flash("That item was already removed from your cart.", "info")
     return redirect(url_for("view_cart"), code=303)
+
+
+# ---------------------------------------------------------------------------
+# Checkout and orders (BL_07-BL_14)
+# ---------------------------------------------------------------------------
+CHECKOUT_FIELDS = ("name", "email", "street", "city", "state", "zip_code")
+
+
+def render_checkout(view, values=None, errors=None, status=200):
+    return (
+        render_template(
+            "checkout.html",
+            rows=view.rows,
+            total=view.total,
+            form=values or {},
+            errors=errors or {},
+            states=US_STATES,
+            checkout_token=checkout_service.get_or_create_token(session),
+        ),
+        status,
+    )
 
 
 @app.route("/checkout")
 def checkout_page():
-    rows = cart_rows()
-    if not rows:
-        flash("Your cart is empty.", "danger")
+    _, view = load_cart_view()
+    if view.is_empty:
+        flash("Your cart is empty. Add a product before checking out.", "warning")
         return redirect(url_for("view_cart"), code=303)
-    total = sum((row["line_total"] for row in rows), Decimal("0.00"))
-    return render_template("checkout.html", rows=rows, total=total, form={}, errors=[])
+    return render_checkout(view)
 
 
 @app.route("/checkout", methods=["POST"])
 def submit_checkout():
     check_csrf()
-    rows = cart_rows()
-    if not rows:
-        flash("Your cart is empty.", "danger")
+    database = get_db()
+    submitted_token = request.form.get("checkout_token", "")
+
+    # A resubmitted form (refresh, back button, double click) finds the order it
+    # already created instead of creating another one.
+    already_placed = checkout_service.find_order_by_token(database, submitted_token)
+    if already_placed is not None:
+        checkout_service.remember_order(session, already_placed.id)
+        flash(f"Order #{already_placed.id} was already placed. It was not placed twice.", "info")
+        return redirect(url_for("order_confirmation", order_id=already_placed.id), code=303)
+
+    session_token = session.get(checkout_service.SESSION_TOKEN_KEY, "")
+    if not session_token or not secrets.compare_digest(session_token, submitted_token):
+        flash("Your checkout page was out of date. Review your order and place it again.", "warning")
+        return redirect(url_for("checkout_page"), code=303)
+
+    cart, view = load_cart_view()
+    if view.removed:
+        # Availability changed since the shopper saw the summary (BL_09): no order
+        # is created; the rest of the cart is kept so they can review it.
+        return redirect(url_for("view_cart"), code=303)
+    if view.is_empty:
+        flash("Your cart is empty. Add a product before checking out.", "warning")
         return redirect(url_for("view_cart"), code=303)
 
-    total = sum((row["line_total"] for row in rows), Decimal("0.00"))
-    values = {
-        "name": request.form.get("name", ""),
-        "email": request.form.get("email", ""),
-        "address": request.form.get("address", ""),
-    }
+    values = {field: request.form.get(field, "") for field in CHECKOUT_FIELDS}
     try:
         form = CheckoutForm(**values)
     except ValidationError as error:
-        return (
-            render_template(
-                "checkout.html",
-                rows=rows,
-                total=total,
-                form=values,
-                errors=[item["msg"] for item in error.errors()],
-            ),
-            422,
-        )
+        # Invalid input: nothing is written and the cart is preserved (BL_10, BL_14).
+        return render_checkout(view, values, friendly_errors(error), 422)
 
-    order = Order(
-        customer_name=form.name,
-        email=str(form.email),
-        address=form.address,
-        total=total,
-    )
-    for row in rows:
-        product = row["product"]
-        order.items.append(
-            OrderItem(
-                product_id=product.id,
-                product_name=product.name,
-                quantity=row["quantity"],
-                price_at_purchase=product.price,
-            )
-        )
-    database = get_db()
-    database.add(order)
-    database.commit()
-    database.refresh(order)
+    try:
+        result = checkout_service.place_order(database, cart, form, session_token)
+    except checkout_service.CheckoutError as checkout_error:
+        save_cart(cart)  # keeps the cart; only unavailable items are dropped
+        flash(str(checkout_error), "danger")
+        if checkout_error.cart_changed:
+            return redirect(url_for("view_cart"), code=303)
+        return render_checkout(view, values, status=409)
+
+    # Order saved: only now is the cart cleared (BL_12).
     session["cart"] = {}
-    return redirect(url_for("order_confirmation", order_id=order.id), code=303)
+    session.pop(checkout_service.SESSION_TOKEN_KEY, None)
+    checkout_service.remember_order(session, result.order.id)
+    if result.created:
+        flash(f"Order #{result.order.id} placed. A summary is below.", "success")
+    return redirect(url_for("order_confirmation", order_id=result.order.id), code=303)
 
 
 @app.route("/orders/<int:order_id>/confirmation")
 def order_confirmation(order_id):
-    return render_template("confirmation.html", order=find_or_404(Order, order_id))
+    # Only the browser session that placed the order (or an admin) may view it.
+    if not (checkout_service.session_owns_order(session, order_id) or "admin_id" in session):
+        abort(404)
+    order = find_or_404(Order, order_id)
+    return render_template("confirmation.html", order=order)
 
 
 @app.route("/admin/login")
@@ -248,7 +386,12 @@ def admin_login():
     password = request.form.get("password", "")
     admin = get_db().scalar(select(Admin).where(Admin.username == username))
     if admin and admin.check_password(password):
-        session.clear()
+        kept_cart = session.get("cart", {})
+        kept_orders = session.get(checkout_service.SESSION_ORDERS_KEY, [])
+        session.clear()  # new session on login (prevents session fixation)
+        session["csrf_token"] = secrets.token_urlsafe(32)
+        session["cart"] = kept_cart  # EV-05: cart contents survive login
+        session[checkout_service.SESSION_ORDERS_KEY] = kept_orders
         session["admin_id"] = admin.id
         session["admin_username"] = admin.username
         flash("Welcome to the admin area.", "success")
@@ -433,3 +576,9 @@ def admin_category_delete(category_id):
 @app.errorhandler(404)
 def not_found(error):
     return render_template("404.html"), 404
+
+
+@app.errorhandler(400)
+def bad_request(error):
+    flash("Your form expired or was incomplete. Please try again.", "warning")
+    return render_template("404.html", status_title="400"), 400

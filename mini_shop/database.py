@@ -3,7 +3,7 @@
 import os
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 
@@ -25,3 +25,23 @@ def get_db():
     finally:
         database.close()
 
+
+
+def ensure_schema(target_engine=None):
+    """Create missing tables and add columns introduced after the handover.
+
+    The starter has no migration tool, so this small, idempotent upgrade lets an
+    existing SQLite or MySQL database pick up Assignment 4 changes without being
+    dropped. It is safe to run on every start.
+    """
+    from . import models  # noqa: F401  (registers the models on Base)
+
+    target_engine = target_engine or engine
+    Base.metadata.create_all(bind=target_engine)
+    columns = {column["name"] for column in inspect(target_engine).get_columns("orders")}
+    if "checkout_token" not in columns:
+        with target_engine.begin() as connection:
+            connection.execute(text("ALTER TABLE orders ADD COLUMN checkout_token VARCHAR(64)"))
+            connection.execute(
+                text("CREATE UNIQUE INDEX ix_orders_checkout_token ON orders (checkout_token)")
+            )

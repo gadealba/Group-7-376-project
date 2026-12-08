@@ -112,6 +112,12 @@ This account is only for local development. Changing the default password and im
 
 Stop the server by pressing `Ctrl+C` in its terminal.
 
+## Assignment 4 changes
+
+Task 2 (core modifications) is documented in `docs/TASK2_CHANGES.md`, including the backlog
+traceability table. After pulling these changes, run `python seed.py` once so an existing database
+gets the new `orders.checkout_token` column (no data is deleted).
+
 ## Run the tests
 
 Make sure the virtual environment is active, then run:

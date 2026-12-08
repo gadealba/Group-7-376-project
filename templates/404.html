@@ -1,4 +1,3 @@
 {% extends "base.html" %}
-{% block title %}Not found - Mini Shop{% endblock %}
-{% block content %}<div class="text-center py-5"><h1 class="display-3 fw-bold">404</h1><p class="text-secondary">We could not find that page.</p><a href="/">Go home</a></div>{% endblock %}
-
+{% block title %}{{ 'Something went wrong' if status_title else 'Page not found' }} - Mini Shop{% endblock %}
+{% block content %}<div class="text-center py-5"><h1 class="display-3 fw-bold">{{ status_title or '404' }}</h1><p class="text-secondary">{% if status_title %}The request couldn't be completed.{% else %}That page doesn't exist or is no longer available.{% endif %}</p><a href="/" class="btn btn-primary">Browse products</a></div>{% endblock %}

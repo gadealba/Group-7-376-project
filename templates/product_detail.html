@@ -1,23 +1,37 @@
 {% extends "base.html" %}
 {% block title %}{{ product.name }} - Mini Shop{% endblock %}
 {% block content %}
-  <a href="/" class="text-decoration-none">← Back to products</a>
-  <div class="card shadow-sm mt-3">
+  <nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="/">Products</a></li>
+      <li class="breadcrumb-item"><a href="/?category={{ product.category_id }}">{{ product.category.name }}</a></li>
+      <li class="breadcrumb-item active" aria-current="page">{{ product.name }}</li>
+    </ol>
+  </nav>
+  <div class="card shadow-sm">
     <div class="row g-0">
       <div class="col-md-6 product-detail-image">
-        {% if product.image_url %}<img src="{{ product.image_url }}" alt="" class="w-100 h-100 object-fit-cover">{% else %}🛍️{% endif %}
+        {% if product.image_url %}<img src="{{ product.image_url }}" alt="{{ product.name }}" class="w-100 h-100 object-fit-cover">{% else %}🛍️{% endif %}
       </div>
       <div class="col-md-6"><div class="card-body p-4 p-lg-5">
         <small class="text-primary">{{ product.category.name }}</small>
         <h1 class="display-6 fw-bold mt-2">{{ product.name }}</h1>
         <p class="text-secondary mt-4">{{ product.description }}</p>
         <p class="fs-3 fw-bold">${{ '%.2f'|format(product.price) }}</p>
-        <form method="post" action="/cart/items/{{ product.id }}">
+        <form method="post" action="/cart/items/{{ product.id }}" class="d-flex flex-wrap align-items-end gap-3">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button class="btn btn-primary btn-lg">Add to cart</button>
+          <input type="hidden" name="next" value="/products/{{ product.id }}">
+          <div>
+            <label for="quantity" class="form-label mb-1">Quantity</label>
+            <input type="number" class="form-control qty-input" id="quantity" name="quantity" value="1" min="1" max="{{ max_quantity - in_cart if in_cart < max_quantity else max_quantity }}" required aria-describedby="qty-help">
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg" {% if in_cart >= max_quantity %}disabled{% endif %}>Add to cart</button>
         </form>
+        <p id="qty-help" class="form-text mt-2">
+          Limit {{ max_quantity }} per item.
+          {% if in_cart %}You have {{ in_cart }} in your <a href="/cart">cart</a>.{% endif %}
+        </p>
       </div></div>
     </div>
   </div>
 {% endblock %}
-

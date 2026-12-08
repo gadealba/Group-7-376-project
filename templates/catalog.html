@@ -1,27 +1,71 @@
 {% extends "base.html" %}
-{% block title %}Products - Mini Shop{% endblock %}
+{% block title %}{% if query.keyword %}“{{ query.keyword }}” – {% endif %}Products - Mini Shop{% endblock %}
 {% block content %}
-  <p class="text-uppercase text-primary fw-semibold mb-1">Student starter</p>
   <h1 class="display-5 fw-bold">Products</h1>
-  <p class="text-secondary mb-4">Browse the inherited catalog and choose an item to learn more.</p>
+  <p class="text-secondary mb-4">Search by keyword, narrow by category, and sort the results.</p>
+
+  {% for notice in result.notices %}
+    <div class="alert alert-warning" role="status">{{ notice }}</div>
+  {% endfor %}
+
+  <form method="get" action="/" class="card card-body shadow-sm mb-4 catalog-filters" role="search" aria-label="Search and filter products">
+    <div class="row g-3 align-items-end">
+      <div class="col-12 col-lg-5">
+        <label for="q" class="form-label">Search</label>
+        <input type="search" class="form-control" id="q" name="q" value="{{ query.keyword }}" maxlength="100" placeholder="e.g. lamp, python, mug">
+      </div>
+      <div class="col-6 col-lg-3">
+        <label for="category" class="form-label">Category</label>
+        <select class="form-select" id="category" name="category">
+          <option value="">All categories</option>
+          {% for category in categories %}
+            <option value="{{ category.id }}" {% if query.category_id == category.id %}selected{% endif %}>{{ category.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-lg-2">
+        <label for="sort" class="form-label">Sort by</label>
+        <select class="form-select" id="sort" name="sort">
+          {% for value, label in sort_options.items() %}
+            <option value="{{ value }}" {% if query.sort == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-lg-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary flex-grow-1">Search</button>
+        {% if result.is_filtered or query.sort != 'name_asc' %}
+          <a class="btn btn-outline-secondary" href="/">Clear</a>
+        {% endif %}
+      </div>
+    </div>
+  </form>
+
+  <p class="text-secondary" role="status" aria-live="polite">
+    {{ products|length }} product{{ '' if products|length == 1 else 's' }}
+    {% if query.keyword %} matching “<strong>{{ query.keyword }}</strong>”{% endif %}
+    {% if result.category %} in <strong>{{ result.category.name }}</strong>{% endif %},
+    sorted {{ sort_options[query.sort]|lower }}.
+  </p>
 
   {% if products %}
-    <div class="row g-4">
+    <div class="row g-3 g-md-4">
       {% for product in products %}
-        <div class="col-md-6 col-lg-4">
+        <div class="col-12 col-sm-6 col-lg-4">
           <article class="card h-100 shadow-sm">
-            <div class="product-image">
+            <a href="/products/{{ product.id }}" class="product-image text-decoration-none" tabindex="-1" aria-hidden="true">
               {% if product.image_url %}<img src="{{ product.image_url }}" alt="" class="w-100 h-100 object-fit-cover">{% else %}🛍️{% endif %}
-            </div>
+            </a>
             <div class="card-body d-flex flex-column">
               <small class="text-primary">{{ product.category.name }}</small>
               <h2 class="h5 mt-1"><a class="text-dark text-decoration-none" href="/products/{{ product.id }}">{{ product.name }}</a></h2>
               <p class="text-secondary flex-grow-1">{{ product.description }}</p>
-              <div class="d-flex align-items-center justify-content-between">
-                <strong>${{ '%.2f'|format(product.price) }}</strong>
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <strong class="fs-5">${{ '%.2f'|format(product.price) }}</strong>
                 <form method="post" action="/cart/items/{{ product.id }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <button class="btn btn-primary">Add to cart</button>
+                  <input type="hidden" name="quantity" value="1">
+                  <input type="hidden" name="next" value="{{ request.full_path }}">
+                  <button type="submit" class="btn btn-primary">Add to cart<span class="visually-hidden">: {{ product.name }}</span></button>
                 </form>
               </div>
             </div>
@@ -30,7 +74,12 @@
       {% endfor %}
     </div>
   {% else %}
-    <div class="alert alert-secondary">No products found.</div>
+    <div class="alert alert-secondary">
+      {% if result.is_filtered %}
+        No products match your search. Try a different keyword or category, or <a href="/">view all products</a>.
+      {% else %}
+        No products are available right now.
+      {% endif %}
+    </div>
   {% endif %}
 {% endblock %}
-

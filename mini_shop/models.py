@@ -60,7 +60,14 @@ class Order(Base):
     total: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(40), default="Placed", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    # One-time token from the checkout form. UNIQUE so a resubmitted form can
+    # never create a second order (BL_10 / EV-10). Nullable for older orders.
+    checkout_token: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order", cascade="all, delete-orphan")
+
+    @property
+    def item_count(self):
+        return sum(item.quantity for item in self.items)
 
 
 class OrderItem(Base):
