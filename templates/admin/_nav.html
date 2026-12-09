@@ -1,0 +1,6 @@
+{% set endpoint = request.endpoint or '' %}
+<ul class="nav nav-pills mb-4">
+  <li class="nav-item"><a class="nav-link {% if endpoint.startswith('admin_product') or endpoint in ('admin_dashboard',) %}active{% endif %}" href="/admin">Inventory</a></li>
+  <li class="nav-item"><a class="nav-link {% if endpoint.startswith('admin_customer') %}active{% endif %}" href="/admin/customers">Customers</a></li>
+  <li class="nav-item"><a class="nav-link {% if endpoint.startswith('admin_order') %}active{% endif %}" href="/admin/orders">Orders</a></li>
+</ul>

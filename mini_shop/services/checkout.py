@@ -61,7 +61,9 @@ def find_order_by_token(database: Session, token: str) -> Order | None:
     return database.scalar(select(Order).where(Order.checkout_token == token))
 
 
-def place_order(database: Session, cart: Cart, form: CheckoutForm, token: str) -> CheckoutResult:
+def place_order(
+    database: Session, cart: Cart, form: CheckoutForm, token: str, customer_id: int | None = None
+) -> CheckoutResult:
     existing = find_order_by_token(database, token)
     if existing is not None:
         return CheckoutResult(order=existing, created=False)
@@ -83,6 +85,7 @@ def place_order(database: Session, cart: Cart, form: CheckoutForm, token: str) -
         address=form.formatted_address(),
         total=view.total,
         checkout_token=token,
+        customer_id=customer_id,  # Task 3: links the order to order history (null for guests)
     )
     for row in view.rows:
         order.items.append(

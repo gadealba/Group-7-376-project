@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_form_macros.html" import field_error, invalid, described, error_summary %}
+{% block title %}My account - Mini Shop{% endblock %}
+{% block content %}
+  <h1 class="fw-bold">My account</h1>
+  <p class="text-secondary">Member since {{ customer.created_at.strftime('%B %d, %Y') if customer.created_at else '' }}.</p>
+
+  <div class="row g-4 mt-1">
+    <div class="col-lg-6">
+      <form method="post" action="/account" class="card card-body shadow-sm p-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <h2 class="h4">Profile</h2>
+        {{ error_summary(errors) }}
+        <div class="mb-3">
+          <label for="name" class="form-label">Full name</label>
+          <input class="form-control {{ invalid(errors, 'name') }}" id="name" name="name" value="{{ form.get('name', '') }}" autocomplete="name" required minlength="2" maxlength="120" {{ described(errors, 'name') }}>
+          {{ field_error(errors, 'name') }}
+        </div>
+        <div class="mb-3">
+          <label for="email" class="form-label">Email</label>
+          <input class="form-control {{ invalid(errors, 'email') }}" id="email" type="email" name="email" value="{{ form.get('email', '') }}" autocomplete="email" required {{ described(errors, 'email') }}>
+          {{ field_error(errors, 'email') }}
+        </div>
+        <button type="submit" class="btn btn-primary">Save profile</button>
+      </form>
+
+      <form method="post" action="/account/password" class="card card-body shadow-sm p-4 mt-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <h2 class="h4">Change password</h2>
+        {{ error_summary(password_errors) }}
+        <div class="mb-3">
+          <label for="current_password" class="form-label">Current password</label>
+          <input class="form-control {{ invalid(password_errors, 'current_password') }}" id="current_password" type="password" name="current_password" autocomplete="current-password" required {{ described(password_errors, 'current_password') }}>
+          {{ field_error(password_errors, 'current_password') }}
+        </div>
+        <div class="mb-3">
+          <label for="new_password" class="form-label">New password</label>
+          <input class="form-control {{ invalid(password_errors, 'new_password') }}" id="new_password" type="password" name="new_password" autocomplete="new-password" required minlength="8" maxlength="128" {{ described(password_errors, 'new_password') }}>
+          {{ field_error(password_errors, 'new_password') }}
+        </div>
+        <div class="mb-3">
+          <label for="confirm_password" class="form-label">Confirm new password</label>
+          <input class="form-control {{ invalid(password_errors, 'confirm_password') }}" id="confirm_password" type="password" name="confirm_password" autocomplete="new-password" required {{ described(password_errors, 'confirm_password') }}>
+          {{ field_error(password_errors, 'confirm_password') }}
+        </div>
+        <button type="submit" class="btn btn-outline-primary">Change password</button>
+      </form>
+    </div>
+
+    <div class="col-lg-6">
+      <section class="card card-body shadow-sm p-4">
+        <div class="d-flex justify-content-between align-items-center">
+          <h2 class="h4 mb-0">Recent orders</h2>
+          <a href="/account/orders">View all</a>
+        </div>
+        {% if recent_orders %}
+          <ul class="list-group list-group-flush mt-2">
+            {% for order in recent_orders %}
+              <li class="list-group-item px-0 d-flex justify-content-between">
+                <a href="/account/orders/{{ order.id }}">Order #{{ order.id }}</a>
+                <span>{{ order.status }} &middot; ${{ '%.2f'|format(order.total) }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="text-secondary mt-2 mb-0">You haven't placed any orders yet.</p>
+        {% endif %}
+      </section>
+      <section class="card card-body shadow-sm p-4 mt-4">
+        <h2 class="h4">Wishlist</h2>
+        <p class="mb-0"><a href="/wishlist">See the products you saved</a></p>
+      </section>
+    </div>
+  </div>
+{% endblock %}
