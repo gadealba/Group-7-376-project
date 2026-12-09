@@ -29,6 +29,27 @@
               Cart <span class="badge rounded-pill text-bg-primary" aria-label="{{ cart_count }} items">{{ cart_count }}</span>
             </a>
           </li>
+          {% if current_customer %}
+            <li class="nav-item">
+              <a class="nav-link {% if endpoint == 'view_wishlist' %}active{% endif %}" {% if endpoint == 'view_wishlist' %}aria-current="page"{% endif %} href="/wishlist">Wishlist</a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link {% if endpoint in ('account_page', 'update_account', 'change_password', 'order_history', 'order_detail') %}active{% endif %}" {% if endpoint == 'account_page' %}aria-current="page"{% endif %} href="/account">My account</a>
+            </li>
+            <li class="nav-item">
+              <form method="post" action="/logout">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-link nav-link">Log out ({{ current_customer.name }})</button>
+              </form>
+            </li>
+          {% elif not current_admin %}
+            <li class="nav-item">
+              <a class="nav-link {% if endpoint in ('customer_login_page', 'customer_login') %}active{% endif %}" href="/login">Log in</a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link {% if endpoint in ('register_page', 'register') %}active{% endif %}" href="/register">Register</a>
+            </li>
+          {% endif %}
           {% if current_admin %}
             <li class="nav-item">
               <a class="nav-link {% if endpoint.startswith('admin_') %}active{% endif %}" href="/admin">Admin</a>
