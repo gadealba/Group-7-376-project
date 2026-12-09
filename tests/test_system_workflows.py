@@ -1,4 +1,4 @@
-"""System tests: five complete user workflows, driven through the rendered pages.
+"""System tests: 28 user scenarios (five complete workflows + 23 everyday actions), driven through the rendered pages.
 
 The Browser helper only follows links and submits forms that exist on the page,
 so a missing link, field or button fails exactly where a real user would get stuck.
@@ -8,10 +8,18 @@ so a missing link, field or button fails exactly where a real user would get stu
 3. Add, update, and remove cart items
 4. Check out and verify the order
 5. View the order confirmation (order details) - order history is not built yet
+
+Tests 6-28 are single everyday actions: browsing (6-12), cart (13-20), checkout (21-26), admin (27-28).
 """
 
+# Self-contained: the helpers and fixtures this file needs are included below,
+# so it runs on its own (no conftest.py or support.py required).
+import html as html_lib
 import re
+import time
 from decimal import Decimal
+from html.parser import HTMLParser
+from urllib.parse import urlencode, urlsplit
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -67,10 +75,27 @@ def orders_in_db(factory):
         return database.scalars(select(Order).order_by(Order.id)).all()
 
 
+def put_in_cart(browser, product, quantity="1"):
+    """Open the product page and add it to the cart with the quantity box."""
+    browser.visit("/")
+    page = browser.click(product)
+    return browser.submit(page.form(containing="Add to cart"), quantity=quantity)
+
+
+def open_checkout(browser):
+    browser.click("Cart")
+    return browser.click("Go to checkout")
+
+
+def admin_login(browser):
+    page = browser.visit("/admin/login")
+    return browser.submit(page.form(), username=ADMIN_USER, password=ADMIN_PASSWORD)
+
+
 # ===========================================================================
 # 1. Login and logout
 # ===========================================================================
-@pytest.mark.trace("WF-01", "FR 3.1", "FR 3.2", "FR 2.8", "UC-13", "UC-16")
+@trace("WF-01", "FR 3.1", "FR 3.2", "FR 2.8", "UC-13", "UC-16")
 def test_wf1_login_and_logout(browser):
     """A visitor is stopped at the admin area, fails once, logs in, keeps the cart, and logs out."""
     browser.submit(browser.visit("/").form(containing="Desk Plant"))
@@ -94,7 +119,7 @@ def test_wf1_login_and_logout(browser):
 # ===========================================================================
 # WF-01  Browse / search / filter / sort
 # ===========================================================================
-@pytest.mark.trace("WF-01", "UC-01", "UC-02", "UC-03", "UC-04", "FR 1.1", "FR 1.2", "FR 1.7", "FR 1.8", "NFR 1.2")
+@trace("WF-01", "UC-01", "UC-02", "UC-03", "UC-04", "FR 1.1", "FR 1.2", "FR 1.7", "FR 1.8", "NFR 1.2")
 def test_wf2_browse_search_filter_and_sort(browser):
     """A shopper narrows the catalog step by step, hits the alternate flows, and opens a product."""
     # 1. Open the store: every active product shows title, price, description (FR 1.1).
@@ -154,7 +179,7 @@ def test_wf2_browse_search_filter_and_sort(browser):
 # ===========================================================================
 # WF-02  Cart management
 # ===========================================================================
-@pytest.mark.trace("WF-02", "UC-05", "FR 2.1", "FR 2.2", "FR 2.4", "FR 2.5", "NFR 1.2", "NFR 2.2")
+@trace("WF-02", "UC-05", "FR 2.1", "FR 2.2", "FR 2.4", "FR 2.5", "NFR 1.2", "NFR 2.2")
 def test_wf3_add_update_and_remove_cart_items(browser):
     """A shopper fills the cart, changes quantities, hits every limit, and empties it."""
     # 1. A new visitor sees an empty cart.
@@ -215,7 +240,7 @@ def test_wf3_add_update_and_remove_cart_items(browser):
 # ===========================================================================
 # WF-03  Checkout and order creation
 # ===========================================================================
-@pytest.mark.trace("WF-03", "UC-06", "UC-07", "FR 2.3", "FR 2.7", "FR 2.9", "NFR 2.1")
+@trace("WF-03", "UC-06", "UC-07", "FR 2.3", "FR 2.7", "FR 2.9", "NFR 2.1")
 def test_wf4_checkout_creates_order_and_shows_confirmation(browser, database_factory):
     """A shopper checks out; the stored order, its items, and the confirmation all match the cart."""
     # 1. Put 2 Desk Plants and 1 Study Lamp in the cart.
@@ -263,7 +288,7 @@ def test_wf4_checkout_creates_order_and_shows_confirmation(browser, database_fac
 # ===========================================================================
 # 5. View the order confirmation (order details)
 # ===========================================================================
-@pytest.mark.trace("WF-05", "UC-07", "UC-15", "FR 2.9")
+@trace("WF-05", "UC-07", "UC-15", "FR 2.9")
 def test_wf5_view_order_details(browser, second_browser, database_factory):
     """After ordering, the shopper can reopen the order; strangers cannot, an admin can."""
     page = browser.visit("/")
@@ -286,3 +311,188 @@ def test_wf5_view_order_details(browser, second_browser, database_factory):
     assert second_browser.visit(url).status == 404
     second_browser.submit(second_browser.visit("/admin/login").form(), username=ADMIN_USER, password=ADMIN_PASSWORD)
     assert second_browser.visit(url).status == 200
+
+
+# ===========================================================================
+# 6-12. Browsing
+# ===========================================================================
+@trace("UC-01", "FR 1.1")
+def test_06_home_page_lists_active_products_only(browser):
+    page = browser.visit("/")
+    assert page.status == 200
+    assert len(page.product_names()) == ACTIVE_COUNT and "Retired Gadget" not in page.product_names()
+
+
+@trace("UC-01", "FR 1.1")
+def test_07_product_page_shows_price_and_description(browser):
+    browser.visit("/")
+    page = browser.click("Study Lamp")
+    assert page.status == 200 and "$27.00" in page and "USB-C lamp, three brightness levels." in page
+
+
+@trace("UC-01", "NFR 1.2")
+def test_08_unknown_product_shows_friendly_not_found(browser):
+    page = browser.visit("/products/99999")
+    assert page.status == 404 and "Products" in page
+
+
+@trace("UC-02", "FR 1.2")
+def test_09_search_finds_matching_product_ignoring_case(browser):
+    page = browser.visit("/")
+    page = browser.submit(page.form(action="/"), q="WIRELESS")
+    assert page.product_names() == ["Wireless Mouse"]
+
+
+@trace("UC-02", "NFR 1.2")
+def test_10_search_with_no_match_says_so(browser):
+    page = browser.submit(browser.visit("/").form(action="/"), q="unicorn")
+    assert page.product_names() == [] and "No products match your search" in page
+
+
+@trace("UC-03", "FR 1.2")
+def test_11_category_filter_shows_only_that_category(browser):
+    form = browser.visit("/").form(action="/")
+    page = browser.submit(form, category=[v for v in form["options"]["category"] if v][0])
+    assert sorted(page.product_names()) == ["Python Pocket Guide", "SQL Workbook"]
+
+
+@trace("UC-04", "FR 1.7")
+def test_12_sort_by_price_low_to_high(browser):
+    page = browser.submit(browser.visit("/").form(action="/"), sort="price_asc")
+    assert page.product_names()[0] == "100% Cotton Mat" and page.product_names()[-1] == "Study Lamp"
+
+
+# ===========================================================================
+# 13-20. Shopping cart
+# ===========================================================================
+@trace("UC-05", "FR 2.1")
+def test_13_add_to_cart_with_chosen_quantity(browser):
+    page = put_in_cart(browser, "Desk Plant", "3")
+    assert "Added 3 items of Desk Plant to your cart." in page.alerts()
+    assert "Total (3 items): $37.50" in browser.click("Cart")
+
+
+@trace("UC-05", "FR 2.1", "FR 2.4")
+def test_14_adding_the_same_product_twice_adds_up(browser):
+    put_in_cart(browser, "Desk Plant", "2")
+    put_in_cart(browser, "Desk Plant", "1")
+    assert "Total (3 items): $37.50" in browser.click("Cart")
+
+
+@trace("UC-05", "FR 2.4")
+def test_15_plus_button_adds_one(browser):
+    put_in_cart(browser, "Desk Plant", "1")
+    page = browser.submit(browser.click("Cart").cart_form("Desk Plant", "increase"))
+    assert "Updated Desk Plant to 2." in page.alerts() and "$25.00" in page
+
+
+@trace("UC-05", "FR 2.5", "DEF-10")
+def test_16_minus_button_stops_at_one(browser):
+    put_in_cart(browser, "Desk Plant", "1")
+    page = browser.click("Cart")
+    with pytest.raises(AssertionError, match="disabled"):
+        browser.submit(page.cart_form("Desk Plant", "decrease"))
+    assert "Total (1 item): $12.50" in browser.visit("/cart")
+
+
+@trace("UC-05", "FR 2.5")
+def test_17_remove_item_empties_the_cart(browser):
+    put_in_cart(browser, "Desk Plant", "2")
+    page = browser.submit(browser.click("Cart").cart_form("Desk Plant", "remove"))
+    assert "Removed Desk Plant from your cart." in page.alerts() and "Your cart is empty" in page
+
+
+@trace("UC-05", "NFR 1.2")
+def test_18_quantity_over_the_limit_is_refused(browser):
+    put_in_cart(browser, "Desk Plant", "2")
+    page = browser.submit(browser.click("Cart").cart_form("Desk Plant", "set"), quantity=str(MAX_QUANTITY_PER_ITEM + 1))
+    assert page.alerts() and "Total (2 items): $25.00" in page
+
+
+@trace("UC-05", "FR 2.2")
+def test_19_cart_total_adds_up_several_products(browser):
+    put_in_cart(browser, "Desk Plant", "2")
+    put_in_cart(browser, "Study Lamp", "1")
+    page = browser.click("Cart")
+    assert "$25.00" in page and "$27.00" in page and "Total (3 items): $52.00" in page
+
+
+@trace("UC-06", "NFR 1.2")
+def test_20_checkout_with_empty_cart_is_blocked(browser):
+    browser.visit("/")
+    page = browser.visit("/checkout")
+    assert page.url == "/cart" and "Your cart is empty. Add a product before checking out." in page.alerts()
+
+
+# ===========================================================================
+# 21-26. Checkout
+# ===========================================================================
+@trace("UC-06", "FR 2.10", "FR 2.7")
+def test_21_missing_name_shows_error_and_keeps_cart(browser, database_factory):
+    put_in_cart(browser, "Desk Plant", "1")
+    page = browser.submit(open_checkout(browser).form(action="/checkout"), **{**VALID_CHECKOUT, "name": ""})
+    assert page.status == 422 and "Enter your full name" in page
+    assert orders_in_db(database_factory) == [] and "Desk Plant" in browser.visit("/cart")
+
+
+@trace("UC-06", "FR 2.10")
+def test_22_invalid_email_is_explained(browser):
+    put_in_cart(browser, "Desk Plant", "1")
+    page = browser.submit(open_checkout(browser).form(action="/checkout"), **{**VALID_CHECKOUT, "email": "not-an-email"})
+    assert page.status == 422 and "Enter a valid email address" in page
+
+
+@trace("UC-06", "FR 2.7", "DEF-02")
+def test_23_zip_code_must_be_five_digits(browser):
+    put_in_cart(browser, "Desk Plant", "1")
+    page = browser.submit(open_checkout(browser).form(action="/checkout"), **{**VALID_CHECKOUT, "zip_code": "4812"})
+    assert page.status == 422 and "5-digit ZIP" in page
+
+
+@trace("UC-06", "FR 2.7", "DEF-02")
+def test_24_street_needs_a_house_number(browser):
+    put_in_cart(browser, "Desk Plant", "1")
+    page = browser.submit(open_checkout(browser).form(action="/checkout"), **{**VALID_CHECKOUT, "street": "Evergreen Road"})
+    assert page.status == 422 and "house or building number" in page
+
+
+@trace("UC-06", "NFR 2.1", "DEF-09")
+def test_25_double_submit_creates_only_one_order(browser, database_factory):
+    put_in_cart(browser, "Desk Plant", "1")
+    form = open_checkout(browser).form(action="/checkout")
+    browser.submit(form, **VALID_CHECKOUT)
+    browser.resubmit("/checkout", {**form["fields"], **VALID_CHECKOUT})
+    assert len(orders_in_db(database_factory)) == 1
+
+
+@trace("UC-06", "UC-07", "FR 2.9")
+def test_26_confirmation_shows_order_number_and_total(browser):
+    put_in_cart(browser, "Study Lamp", "2")
+    page = browser.submit(open_checkout(browser).form(action="/checkout"), **VALID_CHECKOUT)
+    assert page.title.startswith("Order #") and "Order received" in page and "$54.00" in page
+
+
+# ===========================================================================
+# 27-28. Admin catalog changes
+# ===========================================================================
+@trace("UC-16", "FR 1.3")
+def test_27_admin_adds_product_and_shoppers_see_it(browser, second_browser):
+    page = admin_login(browser)
+    page = browser.click("Add product")
+    category = [v for v in page.form(containing="Name")["options"]["category_id"] if v][0]
+    page = browser.submit(page.form(containing="Name"), name="Camping Lantern", description="Rechargeable LED lantern.",
+                          price="34.50", category_id=category)
+    assert "Product created." in page.alerts()
+    shop = second_browser.visit("/?q=lantern")
+    assert shop.product_names() == ["Camping Lantern"] and "$34.50" in shop
+
+
+@trace("UC-16", "FR 1.4")
+def test_28_admin_hides_product_and_it_leaves_the_catalog(browser, second_browser):
+    admin_login(browser)
+    page = browser.visit("/admin")
+    edit_url = re.search(r'href="(/admin/products/\d+/edit)"', page.table_row("Study Lamp")).group(1)
+    form = browser.visit(edit_url).form(containing="Name")
+    page = browser.submit(form, is_active=None)
+    assert "Product updated." in page.alerts()
+    assert "Study Lamp" not in second_browser.visit("/").product_names()
