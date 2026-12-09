@@ -6,7 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from ..models import Category, Product
-from ..schemas import CatalogQuery, SORT_OPTIONS
+from ..schemas import DEFAULT_SORT, SORT_OPTIONS, CatalogQuery
 
 
 SORT_COLUMNS = {
@@ -40,10 +40,6 @@ def _escape_like(text: str) -> str:
 def parse_query(args) -> tuple[CatalogQuery, list[str]]:
     """Build a CatalogQuery from request.args, ignoring values that are invalid."""
     notices = []
-    if "q" in args and not (args.get("q") or "").strip():
-        notices.append("Enter a search term to search.")
-    if args.get("sort") and args.get("sort") not in SORT_OPTIONS:
-        notices.append("That sort option was not recognised, so Name: A to Z is used.")
     raw_category = (args.get("category") or "").strip()
     category_id = None
     if raw_category:
@@ -51,11 +47,17 @@ def parse_query(args) -> tuple[CatalogQuery, list[str]]:
             category_id = int(raw_category)
         else:
             notices.append("That category was not recognised, so all categories are shown.")
+    raw_sort = (args.get("sort") or "").strip()
+    if raw_sort and raw_sort not in SORT_OPTIONS:  # UC-04 3a
+        notices.append("That sort option isn't available, so products are sorted A to Z. Choose one from the list.")
     query = CatalogQuery(
         keyword=args.get("q", ""),
         category_id=category_id,
-        sort=args.get("sort", ""),
+        sort=raw_sort,
     )
+    # UC-02 3b: the search form was submitted with nothing filled in.
+    if "q" in args and not query.keyword and category_id is None and raw_sort in ("", DEFAULT_SORT):
+        notices.append("Enter a search term to search. Showing all products.")
     return query, notices
 
 

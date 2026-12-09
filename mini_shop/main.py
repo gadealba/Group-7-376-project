@@ -294,10 +294,13 @@ def update_cart_item(product_id):
             return redirect(url_for("view_cart"), code=303)
     elif action == "decrease":
         quantity = current - 1
+        if quantity < 1:  # FR 2.5: minimum of one item; Remove deletes the line
+            flash(f"The minimum quantity is 1. Use Remove to take {product.name} out of your cart.", "warning")
+            return redirect(url_for("view_cart"), code=303)
     else:
         quantity, error = parse_quantity(UpdateCartForm)
         if error:
-            flash(f"{product.name}: {error} Use 0 to remove it.", "danger")
+            flash(f"{product.name}: {error}", "danger")
             return redirect(url_for("view_cart"), code=303)
 
     try:
@@ -307,10 +310,7 @@ def update_cart_item(product_id):
         flash(str(cart_error), "danger")
         return redirect(url_for("view_cart"), code=303)
     save_cart(cart)
-    if new_quantity == 0:
-        flash(f"Removed {product.name} from your cart.", "success")
-    else:
-        flash(f"Updated {product.name} to {new_quantity}.", "success")
+    flash(f"Updated {product.name} to {new_quantity}.", "success")
     return redirect(url_for("view_cart"), code=303)
 
 
@@ -974,6 +974,23 @@ def admin_order_status(order_id):
 @app.errorhandler(404)
 def not_found(error):
     return render_template("404.html"), 404
+
+
+@app.errorhandler(500)
+def server_error(error):
+    # UC-01 2b / UC-03 4b: show a message instead of a raw server error page.
+    try:
+        get_db().rollback()
+    except Exception:  # the database itself may be what failed
+        pass
+    return (
+        render_template(
+            "404.html",
+            status_title="500",
+            status_message="Something went wrong on our side. Please try again in a moment.",
+        ),
+        500,
+    )
 
 
 @app.errorhandler(400)

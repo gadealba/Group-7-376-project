@@ -257,16 +257,16 @@ def test_increase_decrease_and_set_quantity(client, database_factory):
     assert "Updated Desk Plant to 7" in page and "$87.50" in page  # total refreshed (BL_18)
 
 
-def test_decrease_to_zero_or_set_zero_removes(client, database_factory):
+def test_quantity_never_drops_below_one(client, database_factory):
+    # FR 2.5: the minimum quantity is 1; only the Remove button deletes a line.
     pid = product_id(database_factory, "Desk Plant")
     add(client, pid, 1)
     csrf = csrf_from(client.get("/cart"))
     response = client.post(f"/cart/items/{pid}/update", data={"csrf_token": csrf, "action": "decrease"}, follow_redirects=True)
-    assert cart_data(client) == {}
-    assert "Removed Desk Plant" in html(response)
-    add(client, pid, 4)
+    assert cart_data(client) == {str(pid): 1}
+    assert "The minimum quantity is 1" in html(response)
     client.post(f"/cart/items/{pid}/update", data={"csrf_token": csrf, "action": "set", "quantity": "0"})
-    assert cart_data(client) == {}
+    assert cart_data(client) == {str(pid): 1}
 
 
 @pytest.mark.parametrize("bad", ["-1", "abc", str(MAX_QUANTITY_PER_ITEM + 1)])

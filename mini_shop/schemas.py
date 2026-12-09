@@ -123,8 +123,8 @@ class AddToCartForm(BaseModel):
 
 
 class UpdateCartForm(BaseModel):
-    """0 is allowed and means 'remove this item'."""
-    quantity: int = Field(ge=0, le=MAX_QUANTITY_PER_ITEM)
+    """FR 2.5: an item in the cart never goes below 1; the Remove button deletes it."""
+    quantity: int = Field(ge=1, le=MAX_QUANTITY_PER_ITEM)
 
 
 # --------------------------------------------------------------------------
