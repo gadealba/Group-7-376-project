@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from pwdlib import PasswordHash
 
@@ -51,84 +51,9 @@ class Admin(Base):
         return password_hasher.verify(password, self.password_hash)
 
 
-class Customer(Base):
-    __tablename__ = "customers"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(120), nullable=False)
-    email: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    # "Active" or "Disabled" (customer account state machine, STM-02)
-    status: Mapped[str] = mapped_column(String(10), default="Active", nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
-
-    # Orders are kept when a customer is deleted, customer_id just becomes null
-    orders: Mapped[list["Order"]] = relationship(back_populates="customer", order_by="Order.created_at.desc()")
-    cart: Mapped["CustomerCart | None"] = relationship(back_populates="customer", cascade="all, delete-orphan")
-    wishlist: Mapped["Wishlist | None"] = relationship(back_populates="customer", cascade="all, delete-orphan")
-
-    @property
-    def is_active(self):
-        return self.status == "Active"
-
-    def set_password(self, password: str):
-        self.password_hash = password_hasher.hash(password)
-
-    def check_password(self, password: str):
-        return password_hasher.verify(password, self.password_hash)
-
-
-class CustomerCart(Base):
-    # Saved cart for a logged in customer. Guests still use the session cart.
-    __tablename__ = "carts"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), unique=True, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
-    customer: Mapped[Customer] = relationship(back_populates="cart")
-    items: Mapped[list["CartItem"]] = relationship(back_populates="cart", cascade="all, delete-orphan")
-
-
-class CartItem(Base):
-    __tablename__ = "cart_items"
-    __table_args__ = (UniqueConstraint("cart_id", "product_id", name="uq_cart_items_cart_product"),)
-    id: Mapped[int] = mapped_column(primary_key=True)
-    cart_id: Mapped[int] = mapped_column(ForeignKey("carts.id", ondelete="CASCADE"), nullable=False)
-    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), nullable=False)
-    quantity: Mapped[int] = mapped_column(nullable=False)
-    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    cart: Mapped[CustomerCart] = relationship(back_populates="items")
-
-
-class Wishlist(Base):
-    __tablename__ = "wishlists"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), unique=True, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    customer: Mapped[Customer] = relationship(back_populates="wishlist")
-    items: Mapped[list["WishlistItem"]] = relationship(
-        back_populates="wishlist", cascade="all, delete-orphan", order_by="WishlistItem.added_at.desc()"
-    )
-
-
-class WishlistItem(Base):
-    __tablename__ = "wishlist_items"
-    __table_args__ = (UniqueConstraint("wishlist_id", "product_id", name="uq_wishlist_items_wishlist_product"),)
-    id: Mapped[int] = mapped_column(primary_key=True)
-    wishlist_id: Mapped[int] = mapped_column(ForeignKey("wishlists.id", ondelete="CASCADE"), nullable=False)
-    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), nullable=False)
-    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    wishlist: Mapped[Wishlist] = relationship(back_populates="items")
-    product: Mapped[Product] = relationship()
-
-
 class Order(Base):
     __tablename__ = "orders"
     id: Mapped[int] = mapped_column(primary_key=True)
-    # Null for guest checkout, or if the customer account was deleted later
-    customer_id: Mapped[int | None] = mapped_column(
-        ForeignKey("customers.id", ondelete="SET NULL"), nullable=True, index=True
-    )
     customer_name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(200), nullable=False)
     address: Mapped[str] = mapped_column(Text, nullable=False)
@@ -139,7 +64,6 @@ class Order(Base):
     # never create a second order (BL_10 / EV-10). Nullable for older orders.
     checkout_token: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order", cascade="all, delete-orphan")
-    customer: Mapped[Customer | None] = relationship(back_populates="orders")
 
     @property
     def item_count(self):

@@ -45,19 +45,3 @@ def ensure_schema(target_engine=None):
             connection.execute(
                 text("CREATE UNIQUE INDEX ix_orders_checkout_token ON orders (checkout_token)")
             )
-
-    # Task 3: orders now link to the customer who placed them (null for guests)
-    if "customer_id" not in columns:
-        with target_engine.begin() as connection:
-            if target_engine.dialect.name == "mysql":
-                connection.execute(text(
-                    "ALTER TABLE orders ADD COLUMN customer_id INTEGER NULL, "
-                    "ADD CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) "
-                    "REFERENCES customers (id) ON DELETE SET NULL"
-                ))
-            else:
-                connection.execute(text(
-                    "ALTER TABLE orders ADD COLUMN customer_id INTEGER "
-                    "REFERENCES customers (id) ON DELETE SET NULL"
-                ))
-            connection.execute(text("CREATE INDEX ix_orders_customer_id ON orders (customer_id)"))

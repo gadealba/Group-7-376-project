@@ -31,15 +31,6 @@
           Limit {{ max_quantity }} per item.
           {% if in_cart %}You have {{ in_cart }} in your <a href="/cart">cart</a>.{% endif %}
         </p>
-        {% if product.id in wishlist_ids %}
-          <p class="mt-3 mb-0">Saved in your <a href="/wishlist">wishlist</a>.</p>
-        {% else %}
-          <form method="post" action="/wishlist/items/{{ product.id }}" class="mt-3">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input type="hidden" name="next" value="/products/{{ product.id }}">
-            <button type="submit" class="btn btn-outline-secondary">Save to wishlist</button>
-          </form>
-        {% endif %}
       </div></div>
     </div>
   </div>

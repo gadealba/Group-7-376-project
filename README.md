@@ -118,11 +118,6 @@ Task 2 (core modifications) is documented in `docs/TASK2_CHANGES.md`, including 
 traceability table. After pulling these changes, run `python seed.py` once so an existing database
 gets the new `orders.checkout_token` column (no data is deleted).
 
-Task 3 (new features) adds customer accounts, saved carts, wishlists, customer order history, and
-admin pages for customers (`/admin/customers`) and orders (`/admin/orders`). It adds the `customers`,
-`carts`, `cart_items`, `wishlists`, and `wishlist_items` tables and an `orders.customer_id` column.
-Run `python seed.py` once after pulling so an existing database picks these up.
-
 ## Run the tests
 
 Make sure the virtual environment is active, then run:

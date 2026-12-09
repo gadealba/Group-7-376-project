@@ -166,101 +166,6 @@ class ProductForm(BaseModel):
 
 
 # --------------------------------------------------------------------------
-# Customer accounts (Task 3)
-# --------------------------------------------------------------------------
-MIN_PASSWORD_LENGTH = 8
-CUSTOMER_STATUSES = ("Active", "Disabled")
-
-
-def check_password_rules(value):
-    if len(value) < MIN_PASSWORD_LENGTH:
-        raise ValueError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
-    if not re.search(r"[A-Za-z]", value) or not re.search(r"\d", value):
-        raise ValueError("Password must include at least one letter and one number.")
-    return value
-
-
-class AccountFields(BaseModel):
-    # Name and email rules shared by registration, profile and admin forms.
-    name: str = Field(min_length=2, max_length=120)
-    email: EmailStr
-
-    @field_validator("name", mode="before")
-    @classmethod
-    def clean_name(cls, value):
-        return _collapse_spaces(value)
-
-    @field_validator("email", mode="before")
-    @classmethod
-    def clean_email(cls, value):
-        return str(value or "").strip().lower()
-
-    @field_validator("name")
-    @classmethod
-    def check_name(cls, value):
-        if not NAME_PATTERN.match(value):
-            raise ValueError("Use letters, spaces, apostrophes, periods, or hyphens in your name.")
-        return value
-
-
-class RegisterForm(AccountFields):
-    password: str = Field(max_length=128)
-    confirm_password: str = ""
-
-    @field_validator("password")
-    @classmethod
-    def check_password(cls, value):
-        return check_password_rules(value)
-
-    @field_validator("confirm_password")
-    @classmethod
-    def check_match(cls, value, info):
-        if "password" in info.data and value != info.data["password"]:
-            raise ValueError("Passwords do not match.")
-        return value
-
-
-class ProfileForm(AccountFields):
-    pass
-
-
-class PasswordChangeForm(BaseModel):
-    current_password: str
-    new_password: str = Field(max_length=128)
-    confirm_password: str = ""
-
-    @field_validator("new_password")
-    @classmethod
-    def check_new_password(cls, value):
-        return check_password_rules(value)
-
-    @field_validator("confirm_password")
-    @classmethod
-    def check_match(cls, value, info):
-        if "new_password" in info.data and value != info.data["new_password"]:
-            raise ValueError("Passwords do not match.")
-        return value
-
-
-class AdminCustomerForm(AccountFields):
-    # Admin create/edit. Password is required on create, optional on edit.
-    status: str = "Active"
-    password: str = Field(default="", max_length=128)
-
-    @field_validator("status")
-    @classmethod
-    def check_status(cls, value):
-        if value not in CUSTOMER_STATUSES:
-            raise ValueError("Choose Active or Disabled.")
-        return value
-
-    @field_validator("password")
-    @classmethod
-    def check_password(cls, value):
-        return check_password_rules(value) if value else value
-
-
-# --------------------------------------------------------------------------
 # Error formatting
 # --------------------------------------------------------------------------
 FIELD_MESSAGES = {
@@ -271,10 +176,6 @@ FIELD_MESSAGES = {
     "state": "Choose a US state from the list.",
     "zip_code": "Enter a 5-digit ZIP code, e.g. 48128 or 48128-1491.",
     "quantity": f"Enter a quantity from 1 to {MAX_QUANTITY_PER_ITEM}.",
-    "password": f"Enter a password of {MIN_PASSWORD_LENGTH} to 128 characters.",
-    "new_password": f"Enter a password of {MIN_PASSWORD_LENGTH} to 128 characters.",
-    "current_password": "Enter your current password.",
-    "status": "Choose Active or Disabled.",
 }
 
 

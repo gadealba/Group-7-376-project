@@ -1,9 +1,10 @@
 """Shopping cart rules (BL_15-BL_19, EV-02, EV-04, EV-05).
 
-The cart is stored as {"<product_id>": quantity}. Guests keep that dictionary
-in the Flask session. Logged in customers keep it in the carts / cart_items
-tables (load_saved_cart / save_saved_cart below), and at login the guest cart
-is folded into the saved one with Cart.merge().
+The cart is stored as {"<product_id>": quantity}. Today that dictionary lives
+in the Flask session (guest cart). The Cart class does not care where the data
+comes from, so Assignment 5 can load/save the same structure from a
+customer_cart table for registered customers and call Cart.merge() at login to
+fold a guest cart into the saved one (guest-to-customer handling).
 """
 
 from dataclasses import dataclass, field
@@ -12,7 +13,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import CartItem, CustomerCart, Product
+from ..models import Product
 from ..schemas import MAX_QUANTITY_PER_ITEM
 
 
@@ -156,29 +157,3 @@ class Cart:
                 rows.append(CartRow(product=product, quantity=self.data[key]))
         rows.sort(key=lambda row: row.product.name.lower())
         return CartView(rows=rows, removed=removed)
-
-
-# ----- saved carts for logged in customers (Task 3 / EV-05) -----------------
-def load_saved_cart(database: Session, customer_id: int) -> Cart:
-    saved = database.scalar(select(CustomerCart).where(CustomerCart.customer_id == customer_id))
-    if saved is None:
-        return Cart()
-    return Cart({str(item.product_id): item.quantity for item in saved.items})
-
-
-def save_saved_cart(database: Session, customer_id: int, cart: Cart):
-    # Make the cart_items rows match cart.data (insert, update, delete).
-    saved = database.scalar(select(CustomerCart).where(CustomerCart.customer_id == customer_id))
-    if saved is None:
-        saved = CustomerCart(customer_id=customer_id)
-        database.add(saved)
-    existing = {str(item.product_id): item for item in saved.items}
-    for key, item in existing.items():
-        if key not in cart.data:
-            saved.items.remove(item)
-    for key, quantity in cart.data.items():
-        if key in existing:
-            existing[key].quantity = quantity
-        else:
-            saved.items.append(CartItem(product_id=int(key), quantity=quantity))
-    database.commit()

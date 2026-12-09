@@ -18,7 +18,7 @@
                   <form method="post" action="/cart/items/{{ row.product.id }}/update">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <input type="hidden" name="action" value="decrease">
-                    <button type="submit" class="btn btn-outline-secondary btn-sm" aria-label="Decrease quantity of {{ row.product.name }}" {% if row.quantity <= 1 %}disabled{% endif %}>−</button>
+                    <button type="submit" class="btn btn-outline-secondary btn-sm" aria-label="Decrease quantity of {{ row.product.name }}">−</button>
                   </form>
                   <form method="post" action="/cart/items/{{ row.product.id }}/update" class="d-flex gap-1">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

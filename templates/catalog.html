@@ -68,15 +68,6 @@
                   <button type="submit" class="btn btn-primary">Add to cart<span class="visually-hidden">: {{ product.name }}</span></button>
                 </form>
               </div>
-              {% if product.id in wishlist_ids %}
-                <a href="/wishlist" class="small mt-2">In your wishlist</a>
-              {% else %}
-                <form method="post" action="/wishlist/items/{{ product.id }}" class="mt-2">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <input type="hidden" name="next" value="{{ request.full_path }}">
-                  <button type="submit" class="btn btn-link btn-sm p-0">Save to wishlist<span class="visually-hidden">: {{ product.name }}</span></button>
-                </form>
-              {% endif %}
             </div>
           </article>
         </div>
