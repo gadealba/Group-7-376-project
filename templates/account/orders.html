@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Order history - Mini Shop{% endblock %}
+{% block content %}
+  <nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="/account">My account</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Order history</li>
+    </ol>
+  </nav>
+  <h1 class="fw-bold">Order history</h1>
+  {% if orders %}
+    <div class="table-responsive card shadow-sm mt-4">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th scope="col">Order</th><th scope="col">Placed</th><th scope="col">Items</th><th scope="col">Status</th><th scope="col" class="text-end">Total</th></tr></thead>
+        <tbody>
+          {% for order in orders %}
+            <tr>
+              <td><a href="/account/orders/{{ order.id }}">#{{ order.id }}</a></td>
+              <td>{{ order.created_at.strftime('%b %d, %Y') if order.created_at else '' }}</td>
+              <td>{{ order.item_count }}</td>
+              <td>{{ order.status }}</td>
+              <td class="text-end">${{ '%.2f'|format(order.total) }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="alert alert-secondary mt-4">You haven't placed any orders yet. <a href="/">Browse products</a>.</div>
+  {% endif %}
+{% endblock %}

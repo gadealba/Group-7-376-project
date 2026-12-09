@@ -6,7 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from ..models import Category, Product
-from ..schemas import CatalogQuery
+from ..schemas import CatalogQuery, SORT_OPTIONS
 
 
 SORT_COLUMNS = {
@@ -40,6 +40,10 @@ def _escape_like(text: str) -> str:
 def parse_query(args) -> tuple[CatalogQuery, list[str]]:
     """Build a CatalogQuery from request.args, ignoring values that are invalid."""
     notices = []
+    if "q" in args and not (args.get("q") or "").strip():
+        notices.append("Enter a search term to search.")
+    if args.get("sort") and args.get("sort") not in SORT_OPTIONS:
+        notices.append("That sort option was not recognised, so Name: A to Z is used.")
     raw_category = (args.get("category") or "").strip()
     category_id = None
     if raw_category:

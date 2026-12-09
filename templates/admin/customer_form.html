@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_form_macros.html" import field_error, invalid, described, error_summary %}
+{% block title %}{{ 'Edit' if customer else 'Add' }} customer - Admin - Mini Shop{% endblock %}
+{% block content %}
+  {% include "admin/_nav.html" %}
+  <form method="post" class="card card-body shadow-sm mx-auto p-4" style="max-width: 36rem">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <h1 class="fw-bold h2">{{ 'Edit' if customer else 'Add' }} customer</h1>
+    {{ error_summary(errors) }}
+    <div class="mb-3">
+      <label for="name" class="form-label">Full name</label>
+      <input class="form-control {{ invalid(errors, 'name') }}" id="name" name="name" value="{{ form.get('name', '') }}" required minlength="2" maxlength="120" {{ described(errors, 'name') }}>
+      {{ field_error(errors, 'name') }}
+    </div>
+    <div class="mb-3">
+      <label for="email" class="form-label">Email</label>
+      <input class="form-control {{ invalid(errors, 'email') }}" id="email" type="email" name="email" value="{{ form.get('email', '') }}" required {{ described(errors, 'email') }}>
+      {{ field_error(errors, 'email') }}
+    </div>
+    <div class="mb-3">
+      <label for="status" class="form-label">Status</label>
+      <select class="form-select {{ invalid(errors, 'status') }}" id="status" name="status" {{ described(errors, 'status') }}>
+        {% for value in statuses %}<option value="{{ value }}" {% if form.get('status', 'Active') == value %}selected{% endif %}>{{ value }}</option>{% endfor %}
+      </select>
+      {{ field_error(errors, 'status') }}
+    </div>
+    <div class="mb-3">
+      <label for="password" class="form-label">{{ 'New password (optional)' if customer else 'Starting password' }}</label>
+      <input class="form-control {{ invalid(errors, 'password') }}" id="password" type="password" name="password" autocomplete="new-password" {% if not customer %}required{% endif %} maxlength="128" aria-describedby="password-help" {{ described(errors, 'password') }}>
+      <div id="password-help" class="form-text">{% if customer %}Leave blank to keep the current password. {% endif %}At least 8 characters with a letter and a number.</div>
+      {{ field_error(errors, 'password') }}
+    </div>
+    <div class="mt-2"><button class="btn btn-primary">Save</button><a class="btn btn-link" href="/admin/customers">Cancel</a></div>
+  </form>
+{% endblock %}
